@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>観察眼ツール</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --surface2: #f0efe9;
+    --text: #1a1a18; --text-muted: #888780;
+    --teal: #1D9E75; --teal-light: #E1F5EE; --teal-border: #5DCAA5; --teal-text: #085041;
+    --coral: #D85A30; --coral-light: #FAECE7; --coral-border: #F0997B; --coral-text: #712B13;
+    --border: rgba(0,0,0,0.1); --border-strong: rgba(0,0,0,0.18);
+    --radius: 10px; --radius-pill: 20px;
+  }
+  body { font-family: 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.04em; }
+  .sync-badge { font-size: 11px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); color: var(--text-muted); display: flex; align-items: center; gap: 5px; transition: all 0.2s; }
+  .sync-badge.ok { background: var(--teal-light); border-color: var(--teal-border); color: var(--teal-text); }
+  .sync-badge.err { background: var(--coral-light); border-color: var(--coral-border); color: var(--coral-text); }
+  .container { max-width: 700px; margin: 0 auto; padding: 24px 16px 60px; }
+  .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 24px; }
+  .ccard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .clabel { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+  .cval { font-size: 26px; font-weight: 700; color: var(--text); }
+  .section-label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+  .tag-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; min-height: 36px; }
+  .tag-btn { padding: 7px 16px; border-radius: var(--radius-pill); font-size: 13px; font-family: inherit; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); transition: all 0.15s; -webkit-tap-highlight-color: transparent; }
+  .tag-btn:hover { background: var(--surface2); }
+  .tag-btn.active { background: var(--teal-light); border-color: var(--teal-border); color: var(--teal-text); font-weight: 500; }
+  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .rhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rtitle { font-size: 14px; font-weight: 500; flex: 1; }
+  .cnt-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--surface2); color: var(--text-muted); }
+  .del-btn { font-size: 11px; padding: 3px 9px; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-muted); cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .del-btn:hover { background: var(--coral-light); border-color: var(--coral-border); color: var(--coral-text); }
+  .stags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .stag { font-size: 12px; padding: 4px 12px; border-radius: 12px; background: var(--coral-light); color: var(--coral-text); border: 1px solid var(--coral-border); }
+  .hint { font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px; line-height: 1.6; }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+  .add-area { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .add-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  input[type="text"] { flex: 1; min-width: 140px; font-size: 13px; font-family: inherit; padding: 9px 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; }
+  input[type="text"]:focus { border-color: var(--teal); }
+  input[type="text"]::placeholder { color: var(--text-muted); }
+  .add-btn { padding: 9px 18px; border-radius: var(--radius); font-size: 13px; font-family: inherit; font-weight: 500; cursor: pointer; border: 1px solid var(--teal); background: var(--teal-light); color: var(--teal-text); transition: all 0.15s; white-space: nowrap; }
+  .add-btn:hover { background: var(--teal); color: #fff; }
+  .add-btn:active { transform: scale(0.97); }
+  .empty { color: var(--text-muted); font-size: 13px; padding: 12px 0; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--text); color: #fff; font-size: 13px; padding: 10px 20px; border-radius: var(--radius-pill); transition: transform 0.25s ease; z-index: 100; pointer-events: none; white-space: nowrap; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>観察眼ツール</h1>
+  <div class="sync-badge" id="sync-badge">
+    <span id="sync-icon">⟳</span>
+    <span id="sync-text">接続中...</span>
+  </div>
+</header>
+
+<div class="container">
+  <div class="counters">
+    <div class="ccard"><div class="clabel">パターン数</div><div class="cval" id="cnt-p">—</div></div>
+    <div class="ccard"><div class="clabel">所見カテゴリ</div><div class="cval" id="cnt-f">—</div></div>
+    <div class="ccard"><div class="clabel">累計確認数</div><div class="cval" id="cnt-c">—</div></div>
+  </div>
+
+  <div class="section-label">所見を選択（複数可）</div>
+  <div class="tag-grid" id="tag-grid"></div>
+  <div id="result-area"></div>
+
+  <hr class="divider">
+
+  <div class="section-label">新しいパターンを追加</div>
+  <div class="add-area">
+    <div class="add-row">
+      <input type="text" id="inp-finding" placeholder="所見（例：左股関節が硬い）" />
+      <input type="text" id="inp-symptom" placeholder="症状（例：右臀部の痺れ）※読点区切りで複数可" />
+    </div>
+    <div class="add-row">
+      <input type="text" id="inp-hint" placeholder="施術メモ（例：梨状筋チェック）" style="flex:2;" />
+      <button class="add-btn" onclick="addPattern()">＋ 追加</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBfi9eyu8RXy7kl1UAujkDnXkIhLzxScf0",
+  authDomain: "kansatsu-tool.firebaseapp.com",
+  projectId: "kansatsu-tool",
+  storageBucket: "kansatsu-tool.firebasestorage.app",
+  messagingSenderId: "357129370344",
+  appId: "1:357129370344:web:03aa0cfca3495aa8cf675d"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const colRef = collection(db, "patterns");
+
+let patterns = [];
+let selected = new Set();
+
+function setSyncBadge(state, text) {
+  const badge = document.getElementById('sync-badge');
+  const icon = document.getElementById('sync-icon');
+  const span = document.getElementById('sync-text');
+  badge.className = 'sync-badge ' + (state === 'ok' ? 'ok' : state === 'err' ? 'err' : '');
+  icon.textContent = state === 'ok' ? '✓' : state === 'err' ? '✕' : '⟳';
+  span.textContent = text;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function render() {
+  const findings = [...new Set(patterns.map(p => p.finding))];
+  const totalCount = patterns.reduce((s, p) => s + (p.count || 1), 0);
+  document.getElementById('cnt-p').textContent = patterns.length;
+  document.getElementById('cnt-f').textContent = findings.length;
+  document.getElementById('cnt-c').textContent = totalCount;
+
+  const grid = document.getElementById('tag-grid');
+  grid.innerHTML = '';
+  if (findings.length === 0) {
+    grid.innerHTML = '<span style="font-size:13px;color:var(--text-muted);">所見がまだ登録されていません</span>';
+  } else {
+    findings.forEach(f => {
+      const btn = document.createElement('button');
+      btn.className = 'tag-btn' + (selected.has(f) ? ' active' : '');
+      btn.textContent = f;
+      btn.onclick = () => { selected.has(f) ? selected.delete(f) : selected.add(f); render(); };
+      grid.appendChild(btn);
+    });
+  }
+
+  const ra = document.getElementById('result-area');
+  if (selected.size === 0) { ra.innerHTML = ''; return; }
+  let html = '';
+  let found = false;
+  patterns.forEach(p => {
+    if (!selected.has(p.finding)) return;
+    found = true;
+    html += `<div class="result-card">
+      <div class="rhead">
+        <span style="color:var(--text-muted)">→</span>
+        <span class="rtitle">${p.finding}</span>
+        <span class="cnt-badge">${p.count || 1}件確認</span>
+        <button class="del-btn" onclick="window.deletePattern('${p.docId}')">削除</button>
+      </div>
+      <div class="stags">${p.symptoms.map(s => `<span class="stag">${s}</span>`).join('')}</div>
+      <div class="hint">💡 ${p.hint}</div>
+    </div>`;
+  });
+  ra.innerHTML = found ? html : '<div class="empty">該当パターンが見つかりません</div>';
+}
+
+onSnapshot(colRef, (snapshot) => {
+  patterns = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+  setSyncBadge('ok', 'クラウド同期済み');
+  render();
+}, (err) => {
+  setSyncBadge('err', '接続エラー');
+});
+
+async function addPattern() {
+  const finding = document.getElementById('inp-finding').value.trim();
+  const symptomRaw = document.getElementById('inp-symptom').value.trim();
+  const hint = document.getElementById('inp-hint').value.trim();
+  if (!finding) { showToast('所見を入力してください'); return; }
+  if (!symptomRaw) { showToast('症状を入力してください'); return; }
+  const symptoms = symptomRaw.split(/[、,，。\n]/).map(s => s.trim()).filter(Boolean);
+
+  const existing = patterns.find(p => p.finding === finding);
+  try {
+    if (existing) {
+      const merged = [...new Set([...existing.symptoms, ...symptoms])];
+      await updateDoc(doc(db, "patterns", existing.docId), {
+        symptoms: merged,
+        hint: hint || existing.hint,
+        count: (existing.count || 1) + 1
+      });
+    } else {
+      await addDoc(colRef, { finding, symptoms, hint: hint || 'メモなし', count: 1 });
+    }
+    document.getElementById('inp-finding').value = '';
+    document.getElementById('inp-symptom').value = '';
+    document.getElementById('inp-hint').value = '';
+    showToast('保存しました');
+  } catch(e) {
+    showToast('保存に失敗しました');
+    setSyncBadge('err', '保存エラー');
+  }
+}
+
+window.addPattern = addPattern;
+
+window.deletePattern = async (docId) => {
+  if (!confirm('このパターンを削除しますか？')) return;
+  try {
+    await deleteDoc(doc(db, "patterns", docId));
+    selected.clear();
+    showToast('削除しました');
+  } catch(e) {
+    showToast('削除に失敗しました');
+  }
+};
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') addPattern();
+});
+
+const defaultPatterns = [
+  { finding: '左股関節が硬い', symptoms: ['右臀部の硬さ', '右臀部の痺れ'], hint: '梨状筋・中殿筋チェック。仙腸関節の可動域も確認。', count: 1 },
+  { finding: '骨盤後傾', symptoms: ['ストレートネック', '頭痛'], hint: '腸腰筋の短縮確認。胸椎の伸展制限も要チェック。', count: 1 }
+];
+
+getDocs(colRef).then(snap => {
+  if (snap.empty) {
+    defaultPatterns.forEach(p => addDoc(colRef, p));
+  }
+});
+</script>
+</body>
+</html>
