@@ -59,6 +59,7 @@
 
 <header>
   <h1>観察眼ツール</h1>
+  <span id="clinic-badge" style="font-size:10px;padding:3px 10px;border-radius:20px;background:#f0efe9;color:#888;border:1px solid rgba(0,0,0,0.1);"></span>
   <div class="sync-badge" id="sync-badge">
     <span id="sync-icon">⟳</span>
     <span id="sync-text">接続中...</span>
@@ -95,7 +96,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
-import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBfi9eyu8RXy7kl1UAujkDnXkIhLzxScf0",
@@ -108,10 +109,52 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const CLINIC_ID = new URLSearchParams(window.location.search).get('clinic') || 'clinic_001';
+// 院コードをバッジに表示
+document.addEventListener('DOMContentLoaded', () => {
+  const badge = document.getElementById('clinic-badge');
+  if (badge) badge.textContent = '🏥 ' + CLINIC_ID;
+});
 const colRef = collection(db, "patterns");
 
 let patterns = [];
 let selected = new Set();
+
+// URLパラメータから患者情報を取得
+const urlParams = new URLSearchParams(window.location.search);
+const patientId = urlParams.get('patientId');
+const patientDocId = urlParams.get('patientDocId');
+const fromKanri = urlParams.get('from') === 'kanri';
+
+// 初診モード：患者IDがある場合はバナーを表示
+if (patientId && fromKanri) {
+  const banner = document.createElement('div');
+  banner.id = 'patient-banner';
+  banner.style.cssText = 'background:#E1F5EE;border-bottom:1px solid #5DCAA5;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;';
+  banner.innerHTML = `
+    <div>
+      <div style="font-size:11px;color:#085041;font-weight:500;margin-bottom:2px;">📋 初診モード</div>
+      <div style="font-size:14px;font-weight:700;color:#085041;">患者ID：${patientId}　の初回来院記録</div>
+      <div style="font-size:11px;color:#5DCAA5;margin-top:2px;">所見をタップして選択し、下の「初回来院として保存」ボタンを押してください</div>
+    </div>
+  `;
+  document.querySelector('header').after(banner);
+
+  // 保存ボタンを画面下部に固定表示
+  const saveBar = document.createElement('div');
+  saveBar.id = 'save-bar';
+  saveBar.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #5DCAA5;padding:12px 20px;z-index:100;display:flex;gap:10px;align-items:center;';
+  saveBar.innerHTML = `
+    <div style="flex:1;">
+      <div style="font-size:11px;color:#888780;" id="save-selected-count">所見を選択してください</div>
+    </div>
+    <button id="save-to-keika-btn" onclick="window.saveToKeika()" style="padding:12px 24px;border-radius:10px;font-size:14px;font-family:inherit;font-weight:700;cursor:pointer;border:none;background:#1D9E75;color:#fff;white-space:nowrap;">
+      初回来院として保存 →
+    </button>
+  `;
+  document.body.appendChild(saveBar);
+  document.querySelector('.container').style.paddingBottom = '80px';
+}
 
 function setSyncBadge(state, text) {
   const badge = document.getElementById('sync-badge');
@@ -151,6 +194,17 @@ function render() {
   }
 
   const ra = document.getElementById('result-area');
+  // 初診モードの場合、選択数を更新
+  if (patientId && fromKanri) {
+    const countEl = document.getElementById('save-selected-count');
+    if (countEl) {
+      if (selected.size === 0) {
+        countEl.textContent = '所見を選択してください';
+      } else {
+        countEl.textContent = `選択中: ${[...selected].join('・')}`;
+      }
+    }
+  }
   if (selected.size === 0) { ra.innerHTML = ''; return; }
   let html = '';
   let found = false;
@@ -171,13 +225,68 @@ function render() {
   ra.innerHTML = found ? html : '<div class="empty">該当パターンが見つかりません</div>';
 }
 
-onSnapshot(colRef, (snapshot) => {
+onSnapshot(query(colRef, where("clinicId", "==", CLINIC_ID)), (snapshot) => {
   patterns = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
   setSyncBadge('ok', 'クラウド同期済み');
   render();
 }, (err) => {
   setSyncBadge('err', '接続エラー');
 });
+
+// 初診モード：選択した所見を初回来院記録として経過観察ツールに保存
+window.saveToKeika = async () => {
+  if (!patientDocId) { showToast('患者IDが見つかりません'); return; }
+  if (selected.size === 0) { showToast('所見を選択してください'); return; }
+
+  const btn = document.getElementById('save-to-keika-btn');
+  btn.textContent = '保存中...';
+  btn.disabled = true;
+
+  // 選択された所見から症状・ヒントを収集
+  const selectedPatterns = patterns.filter(p => selected.has(p.finding));
+  const allSymptoms = [...new Set(selectedPatterns.flatMap(p => p.symptoms || []))];
+  const allHints = selectedPatterns.map(p => p.hint).filter(Boolean).join('　');
+
+  const today = new Date().toISOString().slice(0, 10);
+  const visitData = {
+    date: today,
+    pain: 5,
+    stiff: 5,
+    range: 0,
+    memo: `【初診所見】${[...selected].join('、')}　関連症状：${allSymptoms.join('、')}　${allHints}`,
+    sensei: '',
+    customItems: [],
+  };
+
+  try {
+    // 経過観察ツールのpatients/{patientDocId}のvisitsに追加
+    const patientRef = doc(db, 'patients', patientDocId);
+    const patientSnap = await getDocs(collection(db, 'patients'));
+    const patientDoc = patientSnap.docs.find(d => d.id === patientDocId);
+
+    if (patientDoc) {
+      const existingVisits = patientDoc.data().visits || [];
+      await updateDoc(patientRef, {
+        visits: [...existingVisits, visitData],
+        shoken: [...selected], // 所見も患者データに保存
+      });
+    }
+
+    btn.textContent = '✓ 保存しました！';
+    btn.style.background = '#085041';
+    showToast('初回来院記録を保存しました');
+
+    // 2秒後に経過観察ツールへ遷移
+    setTimeout(() => {
+      window.location.href = `https://orthomiyacojima-creator.github.io/keika-tool/?highlight=${patientDocId}`;
+    }, 2000);
+  } catch(e) {
+    console.error(e);
+    showToast('保存に失敗しました');
+    btn.textContent = '初回来院として保存 →';
+    btn.disabled = false;
+  }
+};
 
 async function addPattern() {
   const finding = document.getElementById('inp-finding').value.trim();
@@ -197,7 +306,7 @@ async function addPattern() {
         count: (existing.count || 1) + 1
       });
     } else {
-      await addDoc(colRef, { finding, symptoms, hint: hint || 'メモなし', count: 1 });
+      await addDoc(colRef, { finding, symptoms, hint: hint || 'メモなし', count: 1, clinicId: CLINIC_ID });
     }
     document.getElementById('inp-finding').value = '';
     document.getElementById('inp-symptom').value = '';
@@ -233,7 +342,7 @@ const defaultPatterns = [
 
 getDocs(colRef).then(snap => {
   if (snap.empty) {
-    defaultPatterns.forEach(p => addDoc(colRef, p));
+    defaultPatterns.forEach(p => addDoc(colRef, {...p, clinicId: CLINIC_ID}));
   }
 });
 </script>
