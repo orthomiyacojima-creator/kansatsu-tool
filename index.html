@@ -225,7 +225,7 @@ function render() {
   ra.innerHTML = found ? html : '<div class="empty">該当パターンが見つかりません</div>';
 }
 
-onSnapshot(query(colRef, where("clinicId", "==", CLINIC_ID)), (snapshot) => {
+onSnapshot(colRef, (snapshot) => {
   patterns = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
   setSyncBadge('ok', 'クラウド同期済み');
   render();
